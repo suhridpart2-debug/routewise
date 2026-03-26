@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>RouteWise — Traffic Flow Analysis</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --white:#ffffff;--bg:#f5f7fa;--surface:#ffffff;
+  --border:#e2e8f0;--border2:#cbd5e1;
+  --text:#0f172a;--text2:#475569;--muted:#94a3b8;
+  --accent:#2563eb;--accent-lt:#eff6ff;
+  --accent2:#0891b2;
+  --danger:#dc2626;--danger-lt:#fef2f2;
+  --success:#16a34a;--success-lt:#f0fdf4;
+  --warn:#d97706;--warn-lt:#fffbeb;
+  --shadow-sm:0 1px 3px rgba(0,0,0,0.07),0 1px 2px rgba(0,0,0,0.04);
+  --shadow:0 4px 16px rgba(0,0,0,0.07),0 1px 4px rgba(0,0,0,0.04);
+  --shadow-lg:0 24px 64px rgba(0,0,0,0.12),0 4px 16px rgba(0,0,0,0.06);
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;}
+
+/* ── TOP BAR ── */
+#topbar{
+  position:fixed;top:0;left:0;right:0;z-index:1000;
+  height:56px;background:var(--white);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 20px;gap:12px;
+  box-shadow:var(--shadow-sm);
+}
+.logo{font-weight:700;font-size:17px;letter-spacing:-0.4px;display:flex;align-items:center;gap:9px;}
+.logo-icon{
+  width:30px;height:30px;background:var(--accent);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;
+}
+.logo span{color:var(--accent);}
+.divider-v{width:1px;height:22px;background:var(--border);margin:0 4px;}
+#status-wrap{flex:1;display:flex;align-items:center;}
+#status-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  background:var(--accent-lt);color:var(--accent);
+  font-size:12px;font-weight:500;
+  padding:4px 12px;border-radius:20px;border:1px solid #bfdbfe;
+}
+#status-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:blink 1.8s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+.btn{
+  font-family:'Inter',sans-serif;font-size:13px;font-weight:500;
+  padding:8px 16px;border-radius:8px;border:none;cursor:pointer;
+  transition:all .15s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+}
+.btn-outline{background:var(--white);color:var(--text2);border:1px solid var(--border2);}
+.btn-outline:hover{background:var(--bg);color:var(--text);}
+.btn-primary{background:var(--accent);color:#fff;box-shadow:0 1px 4px rgba(37,99,235,0.25);}
+.btn-primary:hover{background:#1d4ed8;box-shadow:0 4px 14px rgba(37,99,235,0.35);transform:translateY(-1px);}
+.btn-primary:disabled{opacity:0.38;cursor:not-allowed;transform:none;box-shadow:none;}
+
+/* ── MAP ── */
+#map{position:fixed;top:56px;left:0;right:0;bottom:0;z-index:1;}
+.leaflet-container{cursor:crosshair!important;}
+.leaflet-control-zoom{border:1px solid var(--border)!important;border-radius:10px!important;overflow:hidden;box-shadow:var(--shadow)!important;}
+.leaflet-control-zoom a{background:var(--white)!important;color:var(--text2)!important;border-bottom:1px solid var(--border)!important;font-size:16px!important;line-height:28px!important;}
+.leaflet-control-zoom a:hover{background:var(--bg)!important;}
+.leaflet-control-attribution{background:rgba(255,255,255,0.9)!important;font-size:10px!important;border-radius:6px!important;}
+
+/* ── SIDE PANEL ── */
+#side-panel{
+  position:fixed;top:72px;right:16px;width:268px;z-index:900;
+  display:flex;flex-direction:column;gap:10px;pointer-events:none;
+}
+.card{
+  background:var(--white);border:1px solid var(--border);
+  border-radius:14px;padding:15px;pointer-events:all;box-shadow:var(--shadow);
+}
+.card-title{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:11px;}
+.metric-row{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);}
+.metric-row:last-child{border-bottom:none;padding-bottom:0;}
+.mn{font-size:12px;color:var(--text2);}
+.mv{font-size:13px;font-weight:600;color:var(--text);}
+.badge{font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;}
+.badge-low{background:var(--success-lt);color:var(--success);border:1px solid #bbf7d0;}
+.badge-mod{background:var(--warn-lt);color:var(--warn);border:1px solid #fde68a;}
+.badge-high{background:var(--danger-lt);color:var(--danger);border:1px solid #fecaca;}
+.step-item{display:flex;align-items:flex-start;gap:9px;padding:7px 0;border-bottom:1px solid var(--border);}
+.step-item:last-child{border:none;padding-bottom:0;}
+.step-num{
+  width:20px;height:20px;min-width:20px;border-radius:50%;
+  background:var(--accent-lt);color:var(--accent);
+  font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px;
+  transition:all .2s;
+}
+.step-num.done{background:var(--success-lt);color:var(--success);}
+.step-text{font-size:12px;color:var(--text2);line-height:1.5;}
+.step-text b{color:var(--text);}
+
+/* ── HINT BAR ── */
+#hint-bar{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:900;
+  background:var(--white);border:1px solid var(--border);border-radius:40px;
+  padding:9px 20px;font-size:12px;color:var(--text2);box-shadow:var(--shadow);
+  pointer-events:none;transition:opacity .25s;white-space:nowrap;
+}
+#hint-bar b{color:var(--text);}
+
+/* ── MODAL ── */
+#modal-overlay{
+  position:fixed;inset:0;background:rgba(15,23,42,0.3);
+  backdrop-filter:blur(5px);z-index:2000;display:none;
+  align-items:center;justify-content:center;
+}
+#modal-overlay.open{display:flex;}
+#modal{
+  background:var(--white);border:1px solid var(--border);border-radius:20px;
+  width:min(730px,96vw);max-height:88vh;overflow-y:auto;
+  box-shadow:var(--shadow-lg);
+}
+.modal-head{
+  position:sticky;top:0;background:var(--white);
+  border-bottom:1px solid var(--border);
+  padding:18px 24px;display:flex;align-items:center;justify-content:space-between;
+  z-index:2;border-radius:20px 20px 0 0;
+}
+.modal-title{font-size:17px;font-weight:700;letter-spacing:-0.3px;display:flex;align-items:center;gap:10px;}
+.modal-icon{width:34px;height:34px;background:var(--accent-lt);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;}
+.modal-close{
+  width:32px;height:32px;border-radius:8px;background:transparent;
+  border:1px solid var(--border);color:var(--muted);font-size:14px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;
+}
+.modal-close:hover{background:var(--danger-lt);color:var(--danger);border-color:#fecaca;}
+.modal-body{padding:22px 24px;}
+
+/* stat grid */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px;margin-bottom:20px;}
+.stat-card{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;}
+.stat-label{font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;}
+.stat-val{font-size:23px;font-weight:700;}
+.stat-val.blue{color:var(--accent);}
+.stat-val.red{color:var(--danger);}
+.stat-val.green{color:var(--success);}
+.stat-sub{font-size:11px;color:var(--muted);margin-top:3px;}
+
+/* section */
+.section{margin-bottom:20px;}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px;}
+.section-title{
+  font-size:13px;font-weight:600;color:var(--text);
+  display:flex;align-items:center;gap:8px;
+}
+.section-title::before{content:'';display:block;width:3px;height:14px;background:var(--accent);border-radius:2px;}
+
+/* info button */
+.info-btn{
+  width:22px;height:22px;border-radius:50%;
+  background:var(--accent-lt);border:1px solid #bfdbfe;
+  color:var(--accent);font-size:13px;font-weight:700;
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  transition:all .15s;font-style:italic;font-family:Georgia,serif;flex-shrink:0;
+}
+.info-btn:hover{background:var(--accent);color:#fff;}
+
+/* info popup */
+.info-popup{
+  background:var(--accent-lt);border:1px solid #bfdbfe;
+  border-radius:12px;padding:14px 16px;margin-bottom:14px;display:none;
+}
+.info-popup.show{display:block;}
+.info-popup h4{font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.info-popup p{font-size:12px;color:#1e40af;line-height:1.65;margin-bottom:10px;}
+.concept-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.concept-chip{background:#fff;border:1px solid #bfdbfe;border-radius:8px;padding:8px 10px;}
+.concept-chip b{display:block;font-size:10px;font-weight:700;color:var(--accent);margin-bottom:2px;text-transform:uppercase;letter-spacing:.05em;}
+.concept-chip span{font-size:11px;color:#1e40af;}
+
+/* graph */
+#graph-wrap{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:18px 14px 10px;}
+#graph-svg{width:100%;height:240px;overflow:visible;display:block;}
+
+/* path table */
+.path-tbl{width:100%;border-collapse:collapse;font-size:12px;}
+.path-tbl th{
+  background:var(--bg);color:var(--muted);font-weight:600;font-size:10px;
+  text-transform:uppercase;letter-spacing:.06em;
+  padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);
+}
+.path-tbl td{padding:10px 12px;border-bottom:1px solid var(--border);color:var(--text2);}
+.path-tbl tr:last-child td{border-bottom:none;}
+.path-tbl td:first-child{font-weight:600;color:var(--text);}
+.path-tbl tr.is-bot td{background:var(--danger-lt)!important;color:var(--danger)!important;}
+.path-tbl tr.is-bot td:first-child{color:var(--danger)!important;}
+
+/* explain */
+.explain{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:16px;}
+.explain h4{font-size:13px;font-weight:600;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.explain p{font-size:12px;color:var(--text2);line-height:1.7;}
+.explain p+p{margin-top:8px;}
+.explain strong{color:var(--text);}
+
+#modal::-webkit-scrollbar{width:5px;}
+#modal::-webkit-scrollbar-thumb{background:var(--border2);border-radius:10px;}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    Route<span>Wise</span>
+  </div>
+  <div class="divider-v"></div>
+  <div id="status-wrap">
+    <div id="status-badge">
+      <span id="status-dot"></span>
+      <span id="status-msg">Click on the map to set Source</span>
+    </div>
+  </div>
+  <button class="btn btn-outline" id="btn-reset">↺ Reset</button>
+  <button class="btn btn-primary" id="btn-analyze" disabled>⚡ Analyze Network</button>
+</div>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- SIDE PANEL -->
+<div id="side-panel">
+  <div class="card">
+    <div class="card-title">Steps</div>
+    <div class="step-item">
+      <div class="step-num" id="sn1">1</div>
+      <div class="step-text"><b>Click</b> on the map to set <b>Source</b></div>
+    </div>
+    <div class="step-item">
+      <div class="step-num" id="sn2">2</div>
+      <div class="step-text"><b>Click</b> again to set <b>Destination</b></div>
+    </div>
+    <div class="step-item">
+      <div class="step-num" id="sn3">3</div>
+      <div class="step-text">Click <b>Analyze Network</b> to view flow analysis</div>
+    </div>
+  </div>
+
+  <div class="card" id="panel-route" style="display:none">
+    <div class="card-title">Route Info</div>
+    <div class="metric-row"><span class="mn">Distance</span><span class="mv" id="pnl-dist">—</span></div>
+    <div class="metric-row"><span class="mn">Traffic Level</span><span id="pnl-traffic">—</span></div>
+    <div class="metric-row"><span class="mn">Max Flow</span><span class="mv" id="pnl-flow">—</span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Legend</div>
+    <div class="metric-row">
+      <span class="mn"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#2563eb;margin-right:6px;vertical-align:middle"></span>Source (S)</span>
+    </div>
+    <div class="metric-row">
+      <span class="mn"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#0891b2;margin-right:6px;vertical-align:middle"></span>Destination (T)</span>
+    </div>
+    <div class="metric-row">
+      <span class="mn"><span style="display:inline-block;width:22px;height:2px;background:#2563eb;margin-right:6px;vertical-align:middle;border-radius:2px"></span>Route Path</span>
+    </div>
+    <div class="metric-row" style="border:none">
+      <span class="mn"><span style="display:inline-block;width:22px;height:2px;background:#dc2626;margin-right:6px;vertical-align:middle;border-radius:2px"></span>Bottleneck Edge</span>
+    </div>
+  </div>
+</div>
+
+<!-- HINT BAR -->
+<div id="hint-bar"><b>Step 1:</b> Click anywhere on the map to place your <b>Source</b></div>
+
+<!-- MODAL -->
+<div id="modal-overlay">
+  <div id="modal">
+    <div class="modal-head">
+      <div class="modal-title">
+        <div class="modal-icon">📊</div>
+        Network Flow Analysis
+      </div>
+      <button class="modal-close" id="modal-close">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-label">Maximum Flow</div>
+          <div class="stat-val blue" id="m-maxflow">—</div>
+          <div class="stat-sub">vehicles / sec</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Bottleneck Edge</div>
+          <div class="stat-val red" id="m-bottleneck">—</div>
+          <div class="stat-sub" id="m-bot-sub">min-cut edge</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Network Efficiency</div>
+          <div class="stat-val green" id="m-eff">—</div>
+          <div class="stat-sub">flow / total capacity</div>
+        </div>
+      </div>
+
+      <!-- Graph -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-title">Graph Model — Max Flow / Min Cut</div>
+          <button class="info-btn" id="info-btn" title="Learn about Max Flow–Min Cut">i</button>
+        </div>
+
+        <div class="info-popup" id="info-popup">
+          <h4>📐 Max Flow – Min Cut (Discrete Mathematics)</h4>
+          <p>This application models the road network as a directed graph and applies the <strong>Ford-Fulkerson algorithm</strong> to compute the maximum traffic flow from Source to Destination. The Min-Cut theorem states that max flow = min cut capacity.</p>
+          <div class="concept-grid">
+            <div class="concept-chip"><b>Roads</b><span>Edges in the graph with capacity limits</span></div>
+            <div class="concept-chip"><b>Intersections</b><span>Nodes S, A, B, T in the network</span></div>
+            <div class="concept-chip"><b>Traffic</b><span>Flow value on each edge</span></div>
+            <div class="concept-chip"><b>Bottleneck</b><span>The minimum cut — weakest edge</span></div>
+          </div>
+        </div>
+
+        <div id="graph-wrap">
+          <svg id="graph-svg" viewBox="0 0 700 240" xmlns="http://www.w3.org/2000/svg" style="height:240px"></svg>
+        </div>
+      </div>
+
+      <!-- Path table -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-title">All Paths — Flow Distribution</div>
+        </div>
+        <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+          <table class="path-tbl">
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Route</th>
+                <th>Flow</th>
+                <th>Path Capacity</th>
+                <th>Bottleneck</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="path-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Explanation -->
+      <div class="explain">
+        <h4>🔍 Analysis Summary</h4>
+        <p id="m-exp1">—</p>
+        <p id="m-exp2">—</p>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ── MAP ───────────────────────────────────────────────────
+const map = L.map('map',{center:[20.5937,78.9629],zoom:5}).setView([20.5937,78.9629],5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  attribution:'© OpenStreetMap contributors',maxZoom:19
+}).addTo(map);
+
+// ── STATE ─────────────────────────────────────────────────
+let srcLL=null,dstLL=null,srcMk=null,dstMk=null,routeLine=null,clickStep=1;
+
+// ── ICONS ─────────────────────────────────────────────────
+function mkIcon(type){
+  const bg=type==='src'?'#2563eb':'#0891b2';
+  const sh=type==='src'?'0 0 0 3px rgba(37,99,235,0.22),0 2px 8px rgba(37,99,235,0.45)':'0 0 0 3px rgba(8,145,178,0.22),0 2px 8px rgba(8,145,178,0.45)';
+  const lbl=type==='src'?'S':'D';
+  return L.divIcon({
+    html:`<div style="width:28px;height:28px;background:${bg};border:3px solid #fff;border-radius:50%;box-shadow:${sh};display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;font-family:Inter,sans-serif;">${lbl}</div>`,
+    iconSize:[28,28],iconAnchor:[14,14],className:''
+  });
+}
+
+// ── HAVERSINE ─────────────────────────────────────────────
+function haversine(a,b){
+  const R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLng=(b.lng-a.lng)*Math.PI/180;
+  return R*2*Math.asin(Math.sqrt(Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2));
+}
+
+function trafficInfo(d){
+  if(d<50)  return{label:'Low',     cls:'badge-low', color:'#16a34a'};
+  if(d<300) return{label:'Moderate',cls:'badge-mod', color:'#d97706'};
+  return          {label:'High',    cls:'badge-high',color:'#dc2626'};
+}
+
+// ── GRAPH MODEL ───────────────────────────────────────────
+// Nodes: 0=S,1=A,2=B,3=T  Edges: S→A, S→B, A→T, B→T, A→B
+function buildGraph(d){
+  const s=Math.max(2,Math.round(360/d));
+  const caps={SA:s*3,SB:s*2,AT:Math.round(s*2.5),BT:s*4,AB:s};
+  const C=Array.from({length:4},()=>Array(4).fill(0));
+  C[0][1]=caps.SA;C[0][2]=caps.SB;C[1][3]=caps.AT;C[2][3]=caps.BT;C[1][2]=caps.AB;
+  const F=Array.from({length:4},()=>Array(4).fill(0));
+
+  function bfs(s,t,par){
+    const vis=new Array(4).fill(false);vis[s]=true;const q=[s];
+    while(q.length){
+      const u=q.shift();
+      for(let v=0;v<4;v++)if(!vis[v]&&C[u][v]-F[u][v]>0){vis[v]=true;par[v]=u;if(v===t)return true;q.push(v);}
+    }return false;
+  }
+
+  let maxFlow=0;const par=new Array(4);
+  while(bfs(0,3,par)){
+    let pf=Infinity;
+    for(let v=3;v!==0;){const u=par[v];pf=Math.min(pf,C[u][v]-F[u][v]);v=u;}
+    for(let v=3;v!==0;){const u=par[v];F[u][v]+=pf;F[v][u]-=pf;v=u;}
+    maxFlow+=pf;
+  }
+
+  // min-cut via BFS on residual
+  const vis2=new Array(4).fill(false);const q2=[0];vis2[0]=true;
+  while(q2.length){const u=q2.shift();for(let v=0;v<4;v++)if(!vis2[v]&&C[u][v]-F[u][v]>0){vis2[v]=true;q2.push(v);}}
+  const allEdges=[
+    {u:0,v:1,key:'SA',name:'S → A',cap:caps.SA,flow:F[0][1]},
+    {u:0,v:2,key:'SB',name:'S → B',cap:caps.SB,flow:F[0][2]},
+    {u:1,v:3,key:'AT',name:'A → T',cap:caps.AT,flow:F[1][3]},
+    {u:2,v:3,key:'BT',name:'B → T',cap:caps.BT,flow:F[2][3]},
+    {u:1,v:2,key:'AB',name:'A → B',cap:caps.AB,flow:Math.max(0,F[1][2])},
+  ];
+  const cutEdges=allEdges.filter(e=>vis2[e.u]&&!vis2[e.v]);
+  const bottleneck=cutEdges.length?cutEdges.reduce((a,b)=>a.cap<b.cap?a:b,cutEdges[0]):allEdges[0];
+
+  const flowSAT=Math.min(F[0][1],F[1][3]);
+  const flowSBT=Math.min(F[0][2],F[2][3]);
+  const totalCap=caps.SA+caps.SB;
+  const eff=Math.round((maxFlow/totalCap)*100);
+
+  return{maxFlow,bottleneck,allEdges,cutEdges,caps,F,totalCap,eff,flowSAT,flowSBT};
+}
+
+// ── SVG GRAPH ─────────────────────────────────────────────
+function drawGraph(g){
+  const svg=document.getElementById('graph-svg');
+  svg.innerHTML='';
+  const ns='http://www.w3.org/2000/svg';
+  const mk=(tag,a,txt)=>{
+    const el=document.createElementNS(ns,tag);
+    Object.entries(a).forEach(([k,v])=>el.setAttribute(k,v));
+    if(txt!==undefined)el.textContent=txt;
+    return el;
+  };
+
+  // ── defs: arrowheads + path glow filters ─────────────────
+  const defs=mk('defs',{});
+  const mkArrow=(id,fill,size=8)=>{
+    const m=mk('marker',{id,markerWidth:size,markerHeight:size*0.75,refX:size-1,refY:size*0.375,orient:'auto'});
+    m.appendChild(mk('path',{d:`M0,0 L${size},${size*0.375} L0,${size*0.75} Z`,fill}));
+    defs.appendChild(m);
+  };
+  mkArrow('arr-normal','#b0bec5');
+  mkArrow('arr-red','#dc2626',9);
+  mkArrow('arr-path1','#7c3aed');
+  mkArrow('arr-path2','#0891b2');
+
+  // glow filter for bottleneck
+  const filt=mk('filter',{id:'glow-red',x:'-30%',y:'-30%',width:'160%',height:'160%'});
+  const fe=mk('feGaussianBlur',{in:'SourceGraphic',stdDeviation:'2.5',result:'blur'});
+  const feM=mk('feMerge',{});
+  feM.appendChild(mk('feMergeNode',{in:'blur'}));
+  feM.appendChild(mk('feMergeNode',{in:'SourceGraphic'}));
+  filt.appendChild(fe);filt.appendChild(feM);
+  defs.appendChild(filt);
+
+  svg.appendChild(defs);
+
+  // ── Layout ────────────────────────────────────────────────
+  // S at left-center, A upper-mid, B lower-mid, T right-center
+  const W=700,H=240;
+  const NR=24; // node radius
+  const nodes={
+    S:{x:70, y:120},
+    A:{x:290,y:58},
+    B:{x:290,y:182},
+    T:{x:620,y:120}
+  };
+  const nc={S:'#2563eb',A:'#7c3aed',B:'#0891b2',T:'#059669'};
+  const bk=g.bottleneck?g.bottleneck.key:null;
+
+  // ── Path highlight bands (drawn first, behind everything) ─
+  // Path 1: S→A→T  subtle violet band
+  // Path 2: S→B→T  subtle cyan band
+  const pathBandOpacity='0.06';
+  // Path 1 band polygon: approximate the two edges
+  const p1pts=`${nodes.S.x},${nodes.S.y-14} ${nodes.A.x},${nodes.A.y-14} ${nodes.T.x},${nodes.T.y-14} ${nodes.T.x},${nodes.T.y+10} ${nodes.A.x},${nodes.A.y+10} ${nodes.S.x},${nodes.S.y+10}`;
+  svg.appendChild(mk('polygon',{points:p1pts,fill:'#7c3aed',opacity:pathBandOpacity}));
+  // Path 2 band polygon
+  const p2pts=`${nodes.S.x},${nodes.S.y-10} ${nodes.B.x},${nodes.B.y-10} ${nodes.T.x},${nodes.T.y-10} ${nodes.T.x},${nodes.T.y+14} ${nodes.B.x},${nodes.B.y+14} ${nodes.S.x},${nodes.S.y+14}`;
+  svg.appendChild(mk('polygon',{points:p2pts,fill:'#0891b2',opacity:pathBandOpacity}));
+
+  // ── Helper: point on circle edge ─────────────────────────
+  function edgePt(from,to,r,offset=0){
+    const ang=Math.atan2(to.y-from.y,to.x-from.x);
+    return{x:from.x+(r+offset)*Math.cos(ang),y:from.y+(r+offset)*Math.sin(ang)};
+  }
+
+  // ── Draw edges ────────────────────────────────────────────
+  const edgeDefs=[
+    {from:'S',to:'A',key:'SA',cap:g.caps.SA,flow:g.F[0][1]},
+    {from:'S',to:'B',key:'SB',cap:g.caps.SB,flow:g.F[0][2]},
+    {from:'A',to:'T',key:'AT',cap:g.caps.AT,flow:g.F[1][3]},
+    {from:'B',to:'T',key:'BT',cap:g.caps.BT,flow:g.F[2][3]},
+    {from:'A',to:'B',key:'AB',cap:g.caps.AB,flow:Math.max(0,g.F[1][2])},
+  ];
+
+  edgeDefs.forEach(e=>{
+    const f=nodes[e.from],t=nodes[e.to];
+    const isBot=e.key===bk;
+    const isAB=e.key==='AB';
+
+    // compute start/end on node circumference
+    const s=edgePt(f,t,NR+2);
+    const en=edgePt(t,f,NR+2);
+
+    const strokeColor=isBot?'#dc2626':isAB?'#94a3b8':'#b0c4de';
+    const strokeW=isBot?2.8:isAB?1.4:2;
+    const arrId=isBot?'arr-red':isAB?'arr-normal':'arr-normal';
+    const dash=isBot?'8 4':isAB?'5 4':'none';
+    const filt_attr=isBot?'url(#glow-red)':'none';
+
+    // For A→B use a slightly curved path to avoid overlapping nodes
+    if(isAB){
+      // cubic bezier curving slightly to the right
+      const cx=f.x+50,cy=(f.y+t.y)/2;
+      const pathD=`M${s.x},${s.y} Q${cx},${cy} ${en.x},${en.y}`;
+      svg.appendChild(mk('path',{
+        d:pathD,fill:'none',stroke:strokeColor,
+        'stroke-width':strokeW,'stroke-dasharray':dash,
+        'marker-end':`url(#${arrId})`
+      }));
+      // label at curve midpoint
+      const mx=cx*0.5+(s.x+en.x)*0.25,my=(s.y+en.y)/2;
+      drawEdgeLabel(e,mx+32,my,isBot);
+    } else {
+      svg.appendChild(mk('line',{
+        x1:s.x,y1:s.y,x2:en.x,y2:en.y,
+        stroke:strokeColor,'stroke-width':strokeW,
+        'stroke-dasharray':dash,
+        'marker-end':`url(#${arrId})`,
+        filter:filt_attr
+      }));
+      // label at midpoint, offset perpendicular
+      const mx=(s.x+en.x)/2,my=(s.y+en.y)/2;
+      // perpendicular offset to keep labels off the line
+      const ang=Math.atan2(en.y-s.y,en.x-s.x);
+      const perp=isBot?-16:-13;
+      const lx=mx+perp*Math.sin(ang),ly=my-perp*Math.cos(ang);
+      drawEdgeLabel(e,lx,ly,isBot);
+    }
+  });
+
+  function drawEdgeLabel(e,lx,ly,isBot){
+    const label=`${e.flow}/${e.cap}`;
+    const w=label.length*6.2+14;
+    svg.appendChild(mk('rect',{
+      x:lx-w/2,y:ly-10,width:w,height:18,rx:5,
+      fill:isBot?'#fef2f2':'#ffffff',
+      stroke:isBot?'#fca5a5':'#e2e8f0',
+      'stroke-width':'1',
+      opacity:'0.95'
+    }));
+    svg.appendChild(mk('text',{
+      x:lx,y:ly+1,'text-anchor':'middle','dominant-baseline':'middle',
+      'font-family':'DM Mono,monospace','font-size':'10.5',
+      'font-weight':isBot?'600':'400',
+      fill:isBot?'#dc2626':'#64748b'
+    },label));
+  }
+
+  // ── Draw nodes (on top of edges) ─────────────────────────
+  const nodeOrder=['S','A','B','T']; // draw order
+  nodeOrder.forEach(key=>{
+    const n=nodes[key];
+    const color=nc[key];
+    const isEndpoint=(key==='S'||key==='T');
+
+    // outer glow ring for S and T
+    if(isEndpoint){
+      svg.appendChild(mk('circle',{cx:n.x,cy:n.y,r:NR+7,fill:'none',stroke:color,'stroke-width':'1',opacity:'0.2'}));
+    }
+    // filled circle
+    svg.appendChild(mk('circle',{cx:n.x,cy:n.y,r:NR,fill:'#fff',stroke:color,'stroke-width':isEndpoint?2.5:2}));
+    // inner fill tint
+    svg.appendChild(mk('circle',{cx:n.x,cy:n.y,r:NR-2,fill:color+'18',stroke:'none'}));
+    // label
+    svg.appendChild(mk('text',{
+      x:n.x,y:n.y,'text-anchor':'middle','dominant-baseline':'middle',
+      'font-family':'Inter,sans-serif','font-size':'14','font-weight':'700',fill:color
+    },key));
+    // node name below
+    const names={S:'Source',A:'Node A',B:'Node B',T:'Destination'};
+    svg.appendChild(mk('text',{
+      x:n.x,y:n.y+NR+13,'text-anchor':'middle',
+      'font-family':'Inter,sans-serif','font-size':'9','font-weight':'500',
+      fill:'#94a3b8'
+    },names[key]));
+  });
+
+  // ── Path labels ───────────────────────────────────────────
+  function pathTag(txt,x,y,color){
+    const w=txt.length*5.8+16;
+    svg.appendChild(mk('rect',{x:x-w/2,y:y-9,width:w,height:16,rx:8,fill:color+'18',stroke:color+'40','stroke-width':'1'}));
+    svg.appendChild(mk('text',{
+      x,y:y+1,'text-anchor':'middle','dominant-baseline':'middle',
+      'font-family':'Inter,sans-serif','font-size':'9.5','font-weight':'600',fill:color
+    },txt));
+  }
+  pathTag('Path 1: S → A → T', 310, 18, '#7c3aed');
+  pathTag('Path 2: S → B → T', 310, 228, '#0891b2');
+
+  // ── Legend ────────────────────────────────────────────────
+  const legX=490,legY=14;
+  svg.appendChild(mk('line',{x1:legX,y1:legY,x2:legX+18,y2:legY,stroke:'#b0c4de','stroke-width':'2'}));
+  svg.appendChild(mk('text',{x:legX+22,y:legY,'dominant-baseline':'middle','font-family':'Inter,sans-serif','font-size':'9.5',fill:'#94a3b8'},'flow / capacity'));
+  svg.appendChild(mk('line',{x1:legX,y1:legY+14,x2:legX+18,y2:legY+14,stroke:'#dc2626','stroke-width':'2.2','stroke-dasharray':'6 3'}));
+  svg.appendChild(mk('text',{x:legX+22,y:legY+14,'dominant-baseline':'middle','font-family':'Inter,sans-serif','font-size':'9.5',fill:'#94a3b8'},'Bottleneck (Min-Cut)'));
+}
+
+// ── MAP CLICK ─────────────────────────────────────────────
+map.on('click',function(e){
+  if(clickStep===1){
+    srcLL=e.latlng;
+    if(srcMk)map.removeLayer(srcMk);
+    srcMk=L.marker(srcLL,{icon:mkIcon('src')}).addTo(map);
+    clickStep=2;
+    markDone('sn1','1');
+    setStatus('Source set — now click to set Destination');
+    document.getElementById('hint-bar').innerHTML='<b>Step 2:</b> Click to place your <b>Destination</b>';
+  } else if(clickStep===2){
+    dstLL=e.latlng;
+    if(dstMk)map.removeLayer(dstMk);
+    dstMk=L.marker(dstLL,{icon:mkIcon('dst')}).addTo(map);
+    drawRoute();
+    clickStep=3;
+  }
+});
+
+function setStatus(msg){document.getElementById('status-msg').textContent=msg;}
+
+function markDone(id,fallback){
+  const el=document.getElementById(id);
+  el.classList.add('done');el.textContent='✓';
+}
+
+function drawRoute(){
+  if(routeLine)map.removeLayer(routeLine);
+  const d=haversine(srcLL,dstLL);
+  const t=trafficInfo(d);
+  const g=buildGraph(d);
+
+  routeLine=L.polyline([srcLL,dstLL],{color:'#2563eb',weight:3,opacity:0.8,dashArray:'10 6'}).addTo(map);
+  map.fitBounds(L.latLngBounds([srcLL,dstLL]),{padding:[80,80]});
+
+  document.getElementById('pnl-dist').textContent=d<1?(d*1000).toFixed(0)+' m':d.toFixed(1)+' km';
+  document.getElementById('pnl-traffic').innerHTML=`<span class="badge ${t.cls}">${t.label}</span>`;
+  document.getElementById('pnl-flow').textContent=g.maxFlow+' veh/sec';
+  document.getElementById('panel-route').style.display='block';
+
+  setStatus('Route ready — click Analyze Network');
+  document.getElementById('hint-bar').style.opacity='0';
+  document.getElementById('btn-analyze').disabled=false;
+  markDone('sn2','2');
+}
+
+// ── ANALYZE ───────────────────────────────────────────────
+document.getElementById('btn-analyze').addEventListener('click',()=>{
+  if(!srcLL||!dstLL)return;
+  const d=haversine(srcLL,dstLL);
+  const g=buildGraph(d);
+  const t=trafficInfo(d);
+
+  document.getElementById('m-maxflow').textContent=g.maxFlow;
+  document.getElementById('m-bottleneck').textContent=g.bottleneck?g.bottleneck.name:'—';
+  document.getElementById('m-bot-sub').textContent=g.bottleneck?`Capacity: ${g.bottleneck.cap} veh/sec`:'';
+  document.getElementById('m-eff').textContent=g.eff+'%';
+
+  drawGraph(g);
+
+  // path table
+  const tbody=document.getElementById('path-tbody');tbody.innerHTML='';
+  const paths=[
+    {name:'Path 1',route:'S → A → T',flow:g.flowSAT,cap:Math.min(g.caps.SA,g.caps.AT),
+     bot:g.bottleneck&&['SA','AT'].includes(g.bottleneck.key)?g.bottleneck.name:'—',
+     isBot:g.bottleneck&&['SA','AT'].includes(g.bottleneck.key)},
+    {name:'Path 2',route:'S → B → T',flow:g.flowSBT,cap:Math.min(g.caps.SB,g.caps.BT),
+     bot:g.bottleneck&&['SB','BT'].includes(g.bottleneck.key)?g.bottleneck.name:'—',
+     isBot:g.bottleneck&&['SB','BT'].includes(g.bottleneck.key)},
+  ];
+  paths.forEach(p=>{
+    const tr=document.createElement('tr');
+    if(p.isBot)tr.classList.add('is-bot');
+    tr.innerHTML=`<td>${p.name}</td><td>${p.route}</td><td>${p.flow} veh/sec</td><td>${p.cap} veh/sec</td><td>${p.bot}</td><td>${p.isBot?'⚠️ Bottleneck':'✅ Clear'}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('m-exp1').innerHTML=
+    `The network routes traffic from <strong>S (Source)</strong> to <strong>T (Destination)</strong> via two paths. 
+    <strong>Path 1 (S→A→T)</strong> carries <strong>${g.flowSAT} veh/sec</strong> and 
+    <strong>Path 2 (S→B→T)</strong> carries <strong>${g.flowSBT} veh/sec</strong>, 
+    giving a <strong>Maximum Flow of ${g.maxFlow} vehicles/sec</strong>.`;
+
+  document.getElementById('m-exp2').innerHTML=
+    `The <strong>Min-Cut</strong> is edge <strong style="color:#dc2626">${g.bottleneck?g.bottleneck.name:'—'}</strong> 
+    (capacity: ${g.bottleneck?g.bottleneck.cap:'—'} veh/sec), which restricts total throughput. 
+    Under <strong style="color:${t.color}">${t.label} traffic</strong> conditions over ${d.toFixed(1)} km, 
+    network efficiency is <strong>${g.eff}%</strong>. To relieve congestion, this bottleneck road must be expanded — 
+    exactly the conclusion Max Flow–Min Cut theorem provides.`;
+
+  markDone('sn3','3');
+  document.getElementById('modal-overlay').classList.add('open');
+});
+
+// ── RESET ─────────────────────────────────────────────────
+document.getElementById('btn-reset').addEventListener('click',()=>{
+  if(srcMk)map.removeLayer(srcMk);srcMk=null;
+  if(dstMk)map.removeLayer(dstMk);dstMk=null;
+  if(routeLine)map.removeLayer(routeLine);routeLine=null;
+  srcLL=dstLL=null;clickStep=1;
+  document.getElementById('panel-route').style.display='none';
+  document.getElementById('btn-analyze').disabled=true;
+  document.getElementById('hint-bar').style.opacity='1';
+  document.getElementById('hint-bar').innerHTML='<b>Step 1:</b> Click anywhere on the map to place your <b>Source</b>';
+  setStatus('Click on the map to set Source');
+  ['sn1','sn2','sn3'].forEach((id,i)=>{
+    const el=document.getElementById(id);
+    el.classList.remove('done');el.textContent=i+1;
+  });
+});
+
+// ── MODAL ─────────────────────────────────────────────────
+document.getElementById('modal-close').addEventListener('click',()=>document.getElementById('modal-overlay').classList.remove('open'));
+document.getElementById('modal-overlay').addEventListener('click',e=>{
+  if(e.target===document.getElementById('modal-overlay'))document.getElementById('modal-overlay').classList.remove('open');
+});
+
+// ── INFO TOGGLE ───────────────────────────────────────────
+document.getElementById('info-btn').addEventListener('click',()=>{
+  const p=document.getElementById('info-popup');
+  const b=document.getElementById('info-btn');
+  p.classList.toggle('show');
+  b.textContent=p.classList.contains('show')?'✕':'i';
+  b.style.fontStyle=p.classList.contains('show')?'normal':'italic';
+});
+</script>
+</body>
+</html>
